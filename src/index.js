@@ -104,7 +104,8 @@ export default {
       "chinabond.com.cn",
       "chinamoney.com.cn",
       "csindex.com.cn",
-      "xueqiu.com"
+      "xueqiu.com",
+      "yahoo.com"
     ];
     const hostname = targetUrl.hostname.toLowerCase();
     const isDomainAllowed = ALLOWED_DOMAINS.some(
