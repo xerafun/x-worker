@@ -1,24 +1,24 @@
 /**
- * X-Worker - High-performance HTTP API Proxy Forwarder on Cloudflare Workers
- * 
- * 支持两种代理转发触发方式:
- * 1. Request Header 模式: 传入 X-Target-URL: https://target-api.com/path
- * 2. Query Parameter 模式: 请求 https://worker.domain.com/?url=https://target-api.com/path
+ * X-Worker - Lightweight authenticated HTTP API relay on Cloudflare Workers
+ *
+ * Supported forwarding modes:
+ * 1. Header mode: pass X-Target-URL: https://target-api.com/path
+ * 2. Query mode: request https://worker.domain.com/?url=https://target-api.com/path
  */
 
 export default {
   async fetch(request, env, ctx) {
-    // 1. 处理 CORS 跨域预检请求 (OPTIONS)
+    // 1. Handle CORS preflight requests (OPTIONS)
     if (request.method === "OPTIONS") {
       return handleCors();
     }
 
     const url = new URL(request.url);
 
-    // 2. 解析目标 URL：优先读取 X-Target-URL 请求头，次之读取 ?url= 查询参数
+    // 2. Resolve target URL: prefer X-Target-URL header, fall back to ?url= query parameter
     let targetUrlStr = request.headers.get("X-Target-URL") || url.searchParams.get("url");
 
-    // 访问根节点无目标参数时，返回服务状态与 API 帮助说明
+    // Return service status and usage info when hitting root with no target URL
     if (!targetUrlStr) {
       if (url.pathname === "/" || url.pathname === "") {
         return new Response(
@@ -26,12 +26,12 @@ export default {
             {
               service: "X-Worker",
               status: "ok",
-              description: "Cloudflare Worker HTTP Forwarding Proxy Server",
+              description: "Cloudflare Worker HTTP API Relay",
               usage: {
                 via_header: "Add 'X-Target-URL: https://target-api.com/path' to headers",
                 via_query: `${url.origin}/?url=https://target-api.com/path`
               },
-              example: `${url.origin}/?url=https://fundf10.eastmoney.com/zcpz_019172.html`
+              example: `${url.origin}/?url=https://api.example.com/v1/data`
             },
             null,
             2
@@ -54,7 +54,7 @@ export default {
       );
     }
 
-    // 3. 强制安全访问密钥校验 (防止作为公开代理被滥用)
+    // 3. Enforce required SECRET_KEY authentication (prevents unauthorized open-relay abuse)
     if (!env || !env.SECRET_KEY) {
       return new Response(
         JSON.stringify({ error: "Server Configuration Error: SECRET_KEY not configured on Worker" }),
@@ -69,7 +69,7 @@ export default {
       );
     }
 
-    // 4. 校验目标 URL 合法性与白名单
+    // 4. Validate target URL format and allowlist
     let targetUrl;
     try {
       targetUrl = new URL(targetUrlStr);
@@ -80,7 +80,7 @@ export default {
       );
     }
 
-    // 协议限制：仅允许 http 与 https，严禁 file:// 等内网协议
+    // Restrict protocols to http and https only
     if (!["http:", "https:"].includes(targetUrl.protocol)) {
       return new Response(
         JSON.stringify({ error: `Forbidden protocol: ${targetUrl.protocol}` }),
@@ -88,7 +88,7 @@ export default {
       );
     }
 
-    // 目标域名白名单校验：仅允许官方财经数据源，杜绝开放代理与 SSRF 滥用
+    // Domain allowlist: only permit approved upstream domains to prevent SSRF and open-relay abuse
     const ALLOWED_DOMAINS = [
       "eastmoney.com",
       "sina.com.cn",
@@ -115,12 +115,12 @@ export default {
 
     if (!isDomainAllowed) {
       return new Response(
-        JSON.stringify({ error: `Forbidden target domain: ${hostname}. Only approved financial data sources are permitted.` }),
+        JSON.stringify({ error: `Forbidden target domain: ${hostname}. Only approved upstream domains are permitted.` }),
         { status: 403, headers: { "Content-Type": "application/json", ...corsHeaders() } }
       );
     }
 
-    // 5. 复制并清洗请求头（过滤 Cloudflare/代理专用 Header）
+    // 5. Copy and sanitize request headers (strip Cloudflare/relay-internal headers)
     const newHeaders = new Headers();
     for (const [key, value] of request.headers.entries()) {
       const lowerKey = key.toLowerCase();
@@ -135,7 +135,7 @@ export default {
       }
     }
 
-    // 补全通用 User-Agent 与 Referer 防止防盗链防护拦截
+    // Set default User-Agent and Referer headers if not provided
     if (!newHeaders.has("user-agent")) {
       newHeaders.set(
         "User-Agent",
@@ -146,7 +146,7 @@ export default {
       newHeaders.set("Referer", `${targetUrl.protocol}//${targetUrl.hostname}/`);
     }
 
-    // 6. 构造并发送目标 HTTP 请求
+    // 6. Build and send upstream HTTP request
     try {
       const fetchOptions = {
         method: request.method,
@@ -154,14 +154,14 @@ export default {
         redirect: "follow"
       };
 
-      // 仅 POST / PUT / PATCH / DELETE 等带请求体的方法传递 Request Body
+      // Forward request body for methods other than GET and HEAD
       if (!["GET", "HEAD"].includes(request.method.toUpperCase())) {
         fetchOptions.body = request.body;
       }
 
       const response = await fetch(targetUrl.toString(), fetchOptions);
 
-      // 7. 构造 Response 返回 (注入 CORS 响应头)
+      // 7. Build response with CORS headers
       const responseHeaders = new Headers(response.headers);
       Object.entries(corsHeaders()).forEach(([k, v]) => responseHeaders.set(k, v));
 
@@ -180,7 +180,7 @@ export default {
 };
 
 /**
- * 跨域 CORS 响应头配置
+ * Build CORS response headers
  */
 function corsHeaders() {
   return {
@@ -191,7 +191,7 @@ function corsHeaders() {
 }
 
 /**
- * 处理 OPTIONS 预检请求
+ * Handle OPTIONS preflight requests
  */
 function handleCors() {
   return new Response(null, {

@@ -1,7 +1,7 @@
 {
   "name": "x-worker",
   "version": "1.0.0",
-  "description": "High-performance HTTP API Proxy Forwarder for Cloudflare Workers",
+  "description": "Lightweight authenticated HTTP API relay for Cloudflare Workers",
   "main": "src/index.js",
   "scripts": {
     "dev": "wrangler dev",
@@ -10,9 +10,8 @@
   "keywords": [
     "cloudflare",
     "worker",
-    "proxy",
-    "forward-proxy",
-    "akshare"
+    "api-relay",
+    "cors"
   ],
   "author": "xera",
   "license": "MIT",
