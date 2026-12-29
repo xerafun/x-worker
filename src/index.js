@@ -106,7 +106,8 @@ export default {
       "csindex.com.cn",
       "xueqiu.com",
       "yahoo.com",
-      "treasury.gov"
+      "treasury.gov",
+      "krx.co.kr"
     ];
     const hostname = targetUrl.hostname.toLowerCase();
     const isDomainAllowed = ALLOWED_DOMAINS.some(
